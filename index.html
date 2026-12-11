@@ -1,0 +1,1315 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>🎣 Fishing</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color: transparent; }
+  body { background:#0a1a2a; display:flex; justify-content:center; align-items:center;
+         min-height:100vh; min-height:100dvh; font-family:'Segoe UI',Arial,sans-serif; 
+         overflow:hidden; touch-action: none; }
+  
+  #game { position:relative; width:100vw; height:100vh;
+          overflow:hidden; background: #0a1a2a; display: flex; justify-content: center; align-items: center; }
+
+  canvas { display:block; cursor:crosshair; width: 100%; height: 100%; object-fit: contain; }
+  
+  #ui { position:absolute; top:12px; left:12px; right:12px; display:flex;
+        justify-content:space-between; pointer-events:none; color:#fff;
+        text-shadow:0 2px 4px rgba(0,0,0,.8); font-size:14px; z-index:5; }
+  .panel { background:rgba(0,0,0,.45); padding:8px 14px; border-radius:10px;
+           border:1px solid rgba(255,255,255,.15); }
+  .panel b { color:#7fd6ff; }
+  
+  #activeBuffs { position:absolute; top:55px; left:12px; display:flex; flex-direction:column; gap:4px; pointer-events:none; z-index:5; }
+  .buff-indicator { background:rgba(0,0,0,.6); border:1px solid rgba(255,255,255,.2); 
+                    padding:4px 8px; border-radius:6px; font-size:11px; color:#fff; 
+                    display:flex; justify-content:space-between; min-width:180px; }
+
+  #hint { position:absolute; bottom:16px; left:50%; transform:translateX(-50%);
+          background:rgba(0,0,0,.55); color:#fff; padding:8px 18px; border-radius:20px;
+          font-size:14px; pointer-events:none; transition:opacity .3s;
+          border:1px solid rgba(255,255,255,.15); max-width:90%; text-align:center; }
+  #catchLog { position:absolute; bottom:16px; right:16px; color:#fff; font-size:13px;
+              text-align:right; pointer-events:none; opacity:0; transition:opacity .4s;
+              text-shadow:0 2px 4px rgba(0,0,0,.9); }
+  
+  .top-btns { position:absolute; top:12px; left:50%; transform:translateX(-50%);
+              display:flex; gap:10px; z-index: 6; }
+  .top-btns button { background:rgba(0,0,0,.5); color:#fff; border:1px solid rgba(255,255,255,.2);
+                     padding:6px 16px; border-radius:20px; font-size:13px; cursor:pointer; transition:background .2s; }
+  .top-btns button:hover { background:rgba(30,95,138,.7); }
+
+  /* Окно настроек */
+  #settingsMenu { position:absolute; inset:0; background:rgba(4,14,26,.96);
+                  display:none; flex-direction:column; padding:18px 24px; color:#fff;
+                  overflow-y:auto; z-index:10; }
+  #settingsMenu.show { display:flex; }
+  
+  #settingsMenu h2 { font-size:19px; color:#7fd6ff; margin-bottom:12px; }
+  #settingsMenu h3 { font-size:12px; color:#8aa8c0; margin:14px 0 6px; text-transform:uppercase; letter-spacing:1px; }
+  
+  .tabs { display:flex; gap:8px; margin-bottom:16px; border-bottom:1px solid rgba(255,255,255,.1); padding-bottom:12px; flex-wrap: wrap; }
+  .tab-btn { background:transparent; color:#9ab4c8; border:none; padding:8px 16px; font-size:14px; cursor:pointer; border-radius:8px; transition:0.2s; }
+  .tab-btn.active { background:rgba(127,214,255,.15); color:#7fd6ff; font-weight:bold; }
+  
+  .tab-content { display:none; flex-direction:column; }
+  .tab-content.active { display:flex; }
+
+  .cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:8px; }
+  .card { background:rgba(255,255,255,.05); border:2px solid rgba(255,255,255,.1);
+          border-radius:10px; padding:9px; cursor:pointer; transition:.15s;
+          position:relative; min-height:96px; font-size:11px; }
+  .card:hover { background:rgba(127,214,255,.1); border-color:rgba(127,214,255,.5); }
+  .card.active { border-color:#50dc78; background:rgba(80,220,120,.12); }
+  .card.locked { opacity:.55; cursor:not-allowed; }
+  .card .title { font-weight:bold; font-size:12px; margin-bottom:3px; padding-right:44px; }
+  .card .desc { font-size:10px; color:#9ab4c8; line-height:1.3; margin-bottom:4px; }
+  .card .price { position:absolute; top:8px; right:9px; font-size:10px; color:#ffd54f; }
+  .card .sel { position:absolute; bottom:6px; right:9px; font-size:10px; color:#50dc78; font-weight:bold; }
+  .card .buff { color:#7fff9f; font-size:9px; line-height:1.25; }
+  .card .debuff { color:#ff9a9a; font-size:9px; line-height:1.25; }
+  
+  .species-table { display:flex; flex-direction:column; gap:6px; margin-top:10px; }
+  .species-row { display:flex; justify-content:space-between; align-items:center;
+                 background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.1);
+                 padding:8px 12px; border-radius:8px; font-size:13px; }
+  .species-name { flex:2; font-weight:bold; }
+  .species-count { flex:1; text-align:center; color:#7fd6ff; }
+  .species-weight { flex:1; text-align:right; color:#ffd54f; }
+  .species-row.uncaught { opacity:.4; filter:grayscale(1); }
+
+  .settings-footer { margin-top:auto; display:flex; justify-content:space-between; align-items:center; padding-top:20px; border-top:1px solid rgba(255,255,255,.1); flex-wrap: wrap; gap: 10px; }
+  .version { color:#9ab4c8; font-size:12px; }
+  .footer-btns button { background:#1e5f8a; color:#fff; border:none; padding:8px 16px; border-radius:6px; font-size:13px; cursor:pointer; margin-left:8px; }
+  .footer-btns button:hover { background:#2a7ab0; }
+  .footer-btns button.danger { background:#8a1e1e; }
+  .footer-btns button.danger:hover { background:#b02a2a; }
+
+  /* Авторизация */
+  #authMenu { position:absolute; inset:0; background: rgba(4,14,26,0.98); display:none; flex-direction:column; justify-content: center; align-items: center; z-index: 20; padding: 0; }
+  #authMenu.show { display:flex; }
+  .auth-box { background: rgba(255,255,255,.05); border: 2px solid rgba(255,255,255,.1); padding: 30px; border-radius: 12px; width: 320px; text-align: center; max-width: 90%; }
+  .auth-box h2 { color: #7fd6ff; margin-bottom: 20px; }
+  .auth-box input { width: 100%; padding: 10px; margin-bottom: 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,.2); background: rgba(0,0,0,.3); color: #fff; outline: none; font-size: 16px; }
+  .auth-box input:focus { border-color: #7fd6ff; }
+  .auth-box button { width: 100%; padding: 10px; background: #1e5f8a; border: none; border-radius: 6px; color: #fff; cursor: pointer; font-size: 14px; margin-bottom: 10px; }
+  .auth-box button:hover { background: #2a7ab0; }
+  .auth-box .switch { font-size: 12px; color: #9ab4c8; cursor: pointer; text-decoration: underline; }
+  .auth-error { color: #ff6b6b; font-size: 12px; margin-bottom: 10px; min-height: 16px; }
+  .user-info { position: absolute; bottom: 10px; left: 12px; color: #fff; font-size: 12px; z-index: 5; text-shadow: 0 1px 3px #000; }
+
+  @media (max-width: 600px) {
+    .tabs { flex-direction: column; }
+    .tab-btn { width: 100%; text-align: left; }
+    .settings-footer { flex-direction: column; align-items: flex-start; }
+    .footer-btns button { margin-left: 0; margin-top: 8px; width: 100%; }
+    .user-info { bottom: 45px; left: 50%; transform: translateX(-50%); width: 100%; text-align: center; }
+  }
+</style>
+</head>
+<body>
+<div id="game">
+  <canvas id="cv"></canvas>
+  
+  <div id="ui">
+    <div class="panel">💰 <b id="coins">0</b></div>
+    <div class="panel">🐟 <b id="total">0</b></div>
+  </div>
+  
+  <div id="activeBuffs"></div>
+  
+  <div class="top-btns">
+    <button id="settingsBtn" data-i18n="settingsBtn">⚙️ Настройки</button>
+  </div>
+  
+  <div id="hint" data-i18n="hint">Нажмите на экран или ПРОБЕЛ, чтобы закинуть удочку</div>
+  <div id="catchLog"></div>
+  <div class="user-info" id="userInfo" style="display:none;"><span data-i18n="player">Игрок</span>: <b id="username"></b></div>
+
+  <div id="settingsMenu">
+    <h2 data-i18n="settingsTitle">⚙️ Настройки</h2>
+    
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="tab-upgrades" data-i18n="tabUpgrades">Улучшения</button>
+      <button class="tab-btn" data-tab="tab-locs" data-i18n="tabLocs">Локации</button>
+      <button class="tab-btn" data-tab="tab-rods" data-i18n="tabRods">Удочки</button>
+      <button class="tab-btn" data-tab="tab-buffs" data-i18n="tabBuffs">Бафы</button>
+      <button class="tab-btn" data-tab="tab-species" data-i18n="tabSpecies">Виды</button>
+    </div>
+
+    <div class="tab-content active" id="tab-upgrades">
+      <h3 data-i18n="tabUpgrades">Улучшения</h3>
+      <div class="cards" id="upgradeCards" style="grid-template-columns: 1fr;"></div>
+    </div>
+
+    <div class="tab-content" id="tab-locs">
+      <h3 data-i18n="tabLocs">Выбор локации</h3>
+      <div class="cards" id="locCards"></div>
+    </div>
+
+    <div class="tab-content" id="tab-rods">
+      <h3 data-i18n="tabRods">Выбор удочки</h3>
+      <div class="cards" id="rodCards"></div>
+    </div>
+
+    <div class="tab-content" id="tab-buffs">
+      <h3 data-i18n="tabBuffs">Временные бафы</h3>
+      <div class="cards" id="buffCards"></div>
+    </div>
+
+    <div class="tab-content" id="tab-species">
+      <h3 data-i18n="tabSpecies">Энциклопедия рыб</h3>
+      <div class="species-table" id="speciesList"></div>
+    </div>
+
+    <div class="settings-footer">
+      <div style="display:flex; gap:10px; align-items:center;">
+        <div class="version">Version: 1.1</div>
+        <select id="langSelect" style="background:rgba(0,0,0,0.5); color:#fff; border:1px solid rgba(255,255,255,0.2); padding:4px; border-radius:4px; font-size:12px; outline:none;">
+          <option value="ru">Русский</option>
+          <option value="en">English</option>
+          <option value="zh">中文</option>
+        </select>
+      </div>
+      <div class="footer-btns">
+        <button id="fsBtn" data-i18n="fsBtn">⛶ На весь экран</button>
+        <button class="danger" id="logoutBtn" style="display:none;" data-i18n="logoutBtn">Выйти</button>
+        <button id="closeSettings" data-i18n="closeSettings">Вернуться к игре</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="authMenu">
+    <div class="auth-box">
+      <h2 id="authTitle">Регистрация</h2>
+      <div class="auth-error" id="authError"></div>
+      <input type="text" id="authLogin" placeholder="Логин" autocomplete="off">
+      <input type="password" id="authPass" placeholder="Пароль">
+      <button id="authSubmit">Создать аккаунт</button>
+      <div class="switch" id="authSwitch">Уже есть аккаунт? Войти</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // --- Система локализации ---
+  const TRANSLATIONS = {
+    ru: {
+      settingsBtn: '⚙️ Настройки', hint: 'Нажмите на экран или ПРОБЕЛ, чтобы закинуть удочку', player: 'Игрок',
+      settingsTitle: '⚙️ Настройки', tabUpgrades: 'Улучшения', tabLocs: 'Локации', tabRods: 'Удочки', tabBuffs: 'Бафы', tabSpecies: 'Виды',
+      fsBtn: '⛶ На весь экран', logoutBtn: 'Выйти', closeSettings: 'Вернуться к игре',
+      biting: '🔥 КЛЮЁТ! Жмите!', catch: '🎉 {name} — {weight} кг (+{price} 💰)',
+      wait: 'Ждём поклёвки...', cast: 'Заброс...', pull: 'Ведите палец/мышь, чтобы удержать 🐟 в зелёной зоне',
+      lost: '😞 Рыба ушла...', snap: '💥 Леска оборвалась!', escape: '😞 Рыба сорвалась...',
+      autoOn: '🤖 Автолов включен. Игра ловит сама...', autoOff: 'Нажмите на экран или ПРОБЕЛ, чтобы закинуть удочку',
+      caught: 'Поймано: {name} ({weight} кг)', autoFish: '🤖 Автолов', autoFishDesc: 'Ловит рыбу автоматически, пока вы в игре.',
+      included: '✔ Включен', excluded: 'Выключен', select: 'Выбрать', tension: 'НАПРЯЖЕНИЕ', reeling: 'ВЫВАЖИВАНИЕ',
+      authTitleReg: 'Регистрация', authTitleLog: 'Вход', authSubmitReg: 'Создать аккаунт', authSubmitLog: 'Войти',
+      authSwitchReg: 'Уже есть аккаунт? Войти', authSwitchLog: 'Нет аккаунта? Зарегистрироваться',
+      fillFields: 'Заполните все поля', badWords: 'Использование нецензурной лексики запрещено!',
+      loginBusy: 'Этот логин уже занят', notFound: 'Пользователь не найден', wrongPass: 'Неверный пароль',
+      caughtCount: 'Поймано', record: 'Рекорд'
+    },
+    en: {
+      settingsBtn: '⚙️ Settings', hint: 'Tap screen or press SPACE to cast', player: 'Player',
+      settingsTitle: '⚙️ Settings', tabUpgrades: 'Upgrades', tabLocs: 'Locations', tabRods: 'Rods', tabBuffs: 'Buffs', tabSpecies: 'Species',
+      fsBtn: '⛶ Fullscreen', logoutBtn: 'Logout', closeSettings: 'Back to game',
+      biting: '🔥 BITE! Tap!', catch: '🎉 {name} — {weight} kg (+{price} 💰)',
+      wait: 'Waiting for a bite...', cast: 'Casting...', pull: 'Move mouse/finger to keep 🐟 in the green zone',
+      lost: '😞 Fish got away...', snap: '💥 Line snapped!', escape: '😞 Fish escaped...',
+      autoOn: '🤖 Auto-fish enabled...', autoOff: 'Tap screen or press SPACE to cast',
+      caught: 'Caught: {name} ({weight} kg)', autoFish: '🤖 Auto-Fish', autoFishDesc: 'Catches fish automatically.',
+      included: '✔ Enabled', excluded: 'Disabled', select: 'Select', tension: 'TENSION', reeling: 'REELING',
+      authTitleReg: 'Registration', authTitleLog: 'Login', authSubmitReg: 'Create account', authSubmitLog: 'Log in',
+      authSwitchReg: 'Already have an account? Log in', authSwitchLog: 'No account? Register',
+      fillFields: 'Fill in all fields', badWords: 'Profanity is not allowed!',
+      loginBusy: 'Login already taken', notFound: 'User not found', wrongPass: 'Wrong password',
+      caughtCount: 'Caught', record: 'Record'
+    },
+    zh: {
+      settingsBtn: '⚙️ 设置', hint: '点击屏幕或按空格键抛竿', player: '玩家',
+      settingsTitle: '⚙️ 设置', tabUpgrades: '升级', tabLocs: '地点', tabRods: '鱼竿', tabBuffs: '增益', tabSpecies: '物种',
+      fsBtn: '⛶ 全屏', logoutBtn: '退出', closeSettings: '返回游戏',
+      biting: '🔥 咬钩了！点击！', catch: '🎉 {name} — {weight} 公斤 (+{price} 💰)',
+      wait: '等待咬钩...', cast: '抛竿...', pull: '移动鼠标/手指将 🐟 保持在绿色区域',
+      lost: '😞 鱼跑了...', snap: '💥 鱼线断了！', escape: '😞 鱼挣脱了...',
+      autoOn: '🤖 自动钓鱼已开启...', autoOff: '点击屏幕或按空格键抛竿',
+      caught: '钓到: {name} ({weight} 公斤)', autoFish: '🤖 自动钓鱼', autoFishDesc: '自动钓鱼。',
+      included: '✔ 已开启', excluded: '已关闭', select: '选择', tension: '张力', reeling: '收线',
+      authTitleReg: '注册', authTitleLog: '登录', authSubmitReg: '创建账号', authSubmitLog: '登录',
+      authSwitchReg: '已有账号？登录', authSwitchLog: '没有账号？注册',
+      fillFields: '请填写所有字段', badWords: '禁止使用脏话！',
+      loginBusy: '该登录名已被占用', notFound: '找不到用户', wrongPass: '密码错误',
+      caughtCount: '已钓', record: '记录'
+    }
+  };
+
+  let currentLang = localStorage.getItem('fishing_lang') || 'ru';
+  const t = (key) => TRANSLATIONS[currentLang][key] || key;
+
+  function applyTranslations() {
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+      el.textContent = t(el.dataset.i18n);
+    });
+    // Обновление заголовков авторизации
+    authTitleEl.textContent = isRegisterMode ? t('authTitleReg') : t('authTitleLog');
+    authSubmitEl.textContent = isRegisterMode ? t('authSubmitReg') : t('authSubmitLog');
+    authSwitchEl.textContent = isRegisterMode ? t('authSwitchReg') : t('authSwitchLog');
+    
+    // Перерендер открытых вкладок
+    if (settingsOpen) renderAllCards();
+    if (state.mode === 'idle') resetToIdle();
+  }
+
+  document.getElementById('langSelect').value = currentLang;
+  document.getElementById('langSelect').addEventListener('change', (e) => {
+    currentLang = e.target.value;
+    localStorage.setItem('fishing_lang', currentLang);
+    applyTranslations();
+  });
+
+  // --- Черный список аккаунтов и слов ---
+  const BAD_ACCOUNTS = ['я_г-е-й', 'писька_67', 'лизпинка'];
+  const BAD_WORDS = ['пизд', 'хуй', 'хуя', 'хер', 'бля', 'ебал', 'ебан', 'ебат', 'ебуч', 'долбо', 'муд', 'сук', 'письк', 'писька', 'гондон', 'залуп', 'манда', 'мраз', 'уеб', 'пидор', 'пидар', 'жоп', 'вагин', 'клитор', 'целк', 'секс', 'сиськ', 'жоп', 'лизпин', 'лизпинка', 'shit', 'fuck', 'bitch', 'cunt', 'dick', 'я_г-е-й'];
+  function containsBadWords(str) {
+    const lower = str.toLowerCase();
+    if (BAD_ACCOUNTS.includes(lower)) return true;
+    return BAD_WORDS.some(w => lower.includes(w));
+  }
+
+  // --- Авторизация ---
+  let currentUser = null;
+  let isRegisterMode = true;
+
+  const authMenuEl = document.getElementById('authMenu');
+  const authTitleEl = document.getElementById('authTitle');
+  const authErrorEl = document.getElementById('authError');
+  const authLoginEl = document.getElementById('authLogin');
+  const authPassEl = document.getElementById('authPass');
+  const authSubmitEl = document.getElementById('authSubmit');
+  const authSwitchEl = document.getElementById('authSwitch');
+  const userInfoEl = document.getElementById('userInfo');
+  const usernameEl = document.getElementById('username');
+  const logoutBtn = document.getElementById('logoutBtn');
+
+  let users = JSON.parse(localStorage.getItem('fishing_users') || '{}');
+  let deletedAny = false;
+  BAD_ACCOUNTS.forEach(bad => { if (users[bad]) { delete users[bad]; deletedAny = true; } });
+  if (deletedAny) localStorage.setItem('fishing_users', JSON.stringify(users));
+
+  authSwitchEl.addEventListener('click', () => {
+    isRegisterMode = !isRegisterMode;
+    applyTranslations();
+    authErrorEl.textContent = '';
+    authLoginEl.value = '';
+    authPassEl.value = '';
+  });
+
+  authSubmitEl.addEventListener('click', () => {
+    const login = authLoginEl.value.trim();
+    const pass = authPassEl.value.trim();
+    
+    if (!login || !pass) { authErrorEl.textContent = t('fillFields'); return; }
+    if (containsBadWords(login) || containsBadWords(pass)) { authErrorEl.textContent = t('badWords'); return; }
+    
+    const users = JSON.parse(localStorage.getItem('fishing_users') || '{}');
+    if (isRegisterMode) {
+      if (users[login]) { authErrorEl.textContent = t('loginBusy'); return; }
+      users[login] = { password: pass, data: null };
+      localStorage.setItem('fishing_users', JSON.stringify(users));
+      loginUser(login, users);
+    } else {
+      if (!users[login]) { authErrorEl.textContent = t('notFound'); return; }
+      if (users[login].password !== pass) { authErrorEl.textContent = t('wrongPass'); return; }
+      loginUser(login, users);
+    }
+  });
+
+  function loginUser(login, users) {
+    currentUser = login;
+    authMenuEl.classList.remove('show');
+    userInfoEl.style.display = 'block';
+    usernameEl.textContent = login;
+    logoutBtn.style.display = 'inline-block';
+    if (users[login].data) loadState(users[login].data);
+    else resetState();
+  }
+
+  logoutBtn.addEventListener('click', () => {
+    saveState();
+    currentUser = null;
+    authMenuEl.classList.add('show');
+    userInfoEl.style.display = 'none';
+    logoutBtn.style.display = 'none';
+    authLoginEl.value = '';
+    authPassEl.value = '';
+    authErrorEl.textContent = '';
+    closeSettings();
+  });
+
+  function saveState() {
+    if (!currentUser) return;
+    const users = JSON.parse(localStorage.getItem('fishing_users') || '{}');
+    if (users[currentUser]) {
+      users[currentUser].data = JSON.parse(JSON.stringify(_rawState));
+      localStorage.setItem('fishing_users', JSON.stringify(users));
+    }
+  }
+
+  function loadState(data) {
+    Object.assign(_rawState, JSON.parse(JSON.stringify(data)));
+    updateHUD();
+    renderActiveBuffs();
+    resetToIdle();
+  }
+
+  function resetState() {
+    _rawState.coins = 0; _rawState.total = 0; _rawState.unlockedLocs = [0]; _rawState.unlockedRods = [0];
+    _rawState.locIndex = 0; _rawState.rodIndex = 0; _rawState.stats = {};
+    ALL_FISH.forEach(f => { _rawState.stats[f.name] = { count: 0, maxWeight: 0 }; });
+    _rawState.autoFishUnlocked = false; _rawState.autoFishEnabled = false; _rawState.activeBuffs = [];
+    updateHUD(); renderActiveBuffs(); resetToIdle();
+  }
+
+  setInterval(saveState, 5000);
+
+  // --- Игровая логика и канвас ---
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d', { alpha: false });
+  
+  const LOGIC_W = 900;
+  const LOGIC_H = 600;
+  let W = LOGIC_W;
+  let H = LOGIC_H;
+
+  function resizeCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = document.getElementById('game').getBoundingClientRect();
+    
+    const scale = Math.min(rect.width / LOGIC_W, rect.height / LOGIC_H);
+    const newW = LOGIC_W * scale;
+    const newH = LOGIC_H * scale;
+
+    cv.style.width = newW + 'px';
+    cv.style.height = newH + 'px';
+
+    // Физические пиксели для четкости
+    cv.width = newW * dpr;
+    cv.height = newH * dpr;
+
+    // Масштабируем контекст
+    const scaleFactor = newW / LOGIC_W;
+    ctx.setTransform(dpr * scaleFactor, 0, 0, dpr * scaleFactor, 0, 0);
+    
+    W = LOGIC_W;
+    H = LOGIC_H;
+  }
+  
+  window.addEventListener('resize', resizeCanvas);
+
+  const _rawState = {
+    mode: 'idle', coins: 0, total: 0, timer: 0, biteWindow: 0,
+    bobber: { x: W/2, y: 150, targetY: 0 }, fish: null,
+    reel: { pos: 0.5, zone: 0.36, zoneW: 0.28, phase: 0 },
+    tension: 0, fight: 0, ripples: [], particles: [], shake: 0,
+    resultText: '', resultColor: '#fff', resultTimer: 0,
+    waterline: 150, mouseX: null, locIndex: 0, rodIndex: 0,
+    unlockedLocs: [0], unlockedRods: [0], stats: {},
+    autoFishUnlocked: false, autoFishEnabled: false, activeBuffs: [],
+  };
+
+  const state = new Proxy(_rawState, {
+    set(target, prop, value) {
+      if (prop === 'coins' && value < 0) return true;
+      target[prop] = value;
+      return true;
+    }
+  });
+
+  const LOCATIONS = [
+    { id:'pond',   name:'Пруд',      desc:'Спокойный водоём. 20 видов.', price:0,   fishCount:20, fishBonus:0, biteSpeed:1.0, waterTop:'#1e5f8a', waterMid:'#154a6e', waterBot:'#0a2538', skyTop:'#12263a', skyMid:'#2a4d6e', skyBot:'#5a8fb5', terrain:'mountains' },
+    { id:'river',  name:'Река',      desc:'Быстрое течение. 30 видов.', price:90,  fishCount:30, fishBonus:1, biteSpeed:0.9, waterTop:'#2a7a6a', waterMid:'#1a5a4a', waterBot:'#0a3028', skyTop:'#1a2e1a', skyMid:'#3a5a3a', skyBot:'#7ab07a', terrain:'reeds' },
+    { id:'sea',    name:'Море',      desc:'Глубина и трофеи. 40 видов.', price:250, fishCount:40, fishBonus:2, biteSpeed:0.8, waterTop:'#1a4a8a', waterMid:'#0e3070', waterBot:'#051a3a', skyTop:'#0e1a3a', skyMid:'#1e3a6a', skyBot:'#4a7ab5', terrain:'flat' },
+    { id:'ocean',  name:'Океан',     desc:'Открытая вода. 50 видов.', price:600, fishCount:50, fishBonus:3, biteSpeed:0.72, waterTop:'#0e3a6a', waterMid:'#082848', waterBot:'#02101f', skyTop:'#08122a', skyMid:'#14244a', skyBot:'#355a8a', terrain:'flat' },
+    { id:'abyss',  name:'Бездна',    desc:'Глубины. 60 видов.', price:1200, fishCount:60, fishBonus:4, biteSpeed:0.65, waterTop:'#2a0a3a', waterMid:'#1a0528', waterBot:'#07000f', skyTop:'#0a0418', skyMid:'#180830', skyBot:'#3a1050', terrain:'spires' },
+    { id:'glacier',name:'Ледник',    desc:'Холодные воды. 70 видов.', price:2500, fishCount:70, fishBonus:5, biteSpeed:0.6, waterTop:'#2a5a7a', waterMid:'#1a3a5a', waterBot:'#0a1a3a', skyTop:'#2a3a5a', skyMid:'#4a5a7a', skyBot:'#9ab0d0', terrain:'mountains' },
+    { id:'volcano',name:'Вулкан',    desc:'Кипящая лава. 80 видов.', price:5000, fishCount:80, fishBonus:6, biteSpeed:0.5, waterTop:'#5a1a1a', waterMid:'#3a0a0a', waterBot:'#1a0000', skyTop:'#1a0a0a', skyMid:'#3a1a0a', skyBot:'#7a2a1a', terrain:'spires' },
+    { id:'void',   name:'Пустота',   desc:'За гранью. 90 видов.', price:10000, fishCount:90, fishBonus:7, biteSpeed:0.4, waterTop:'#0a0a0a', waterMid:'#000000', waterBot:'#000000', skyTop:'#000000', skyMid:'#0a0a1a', skyBot:'#1a1a3a', terrain:'flat' },
+    { id:'heaven', name:'Небеса',    desc:'Божественные воды. 100 видов.', price:25000, fishCount:100, fishBonus:8, biteSpeed:0.3, waterTop:'#e0f0ff', waterMid:'#c0d0f0', waterBot:'#80a0e0', skyTop:'#ffffff', skyMid:'#e0f0ff', skyBot:'#a0c0ff', terrain:'flat' },
+    { id:'hell',   name:'Ад',        desc:'Дьявольские глубины. 110 видов.', price:50000, fishCount:110, fishBonus:9, biteSpeed:0.25, waterTop:'#ff2a00', waterMid:'#8a0000', waterBot:'#1a0000', skyTop:'#2a0000', skyMid:'#5a0000', skyBot:'#aa0000', terrain:'spires' },
+  ];
+
+  const RODS = [
+    { id:'bamboo',  name:'Бамбуковая',   desc:'Простая удочка.', price:0,    zoneW:0.28, fightRate:1.00, fishBonus:0, biteSpeed:1.00, biteWindow:900,  tensionMul:1.00, priceMul:1.00, buffs:[], debuffs:[] },
+    { id:'wooden',  name:'Деревянная',   desc:'Немного лучше бамбука.', price:30,   zoneW:0.29, fightRate:1.02, fishBonus:0, biteSpeed:0.98, biteWindow:920,  tensionMul:0.98, priceMul:1.02, buffs:['Чуть лучше зона'], debuffs:[] },
+    { id:'fiber',   name:'Стеклопласт',  desc:'Дешёвая, но хрупкая.', price:60,   zoneW:0.31, fightRate:1.05, fishBonus:0, biteSpeed:0.95, biteWindow:900,  tensionMul:1.15, priceMul:1.00, buffs:['Шире зона', 'Поклёвка быстрее'], debuffs:['Леска рвётся легче'] },
+    { id:'carbon',  name:'Карбоновая',   desc:'Лёгкая и точная.', price:140,  zoneW:0.34, fightRate:1.15, fishBonus:0, biteSpeed:1.00, biteWindow:950,  tensionMul:1.00, priceMul:1.05, buffs:['Широкая зона', '+5% цена рыбы'], debuffs:[] },
+    { id:'echo_rod', name:'Эхо-удочка',   desc:'Хороша для новичков.', price:120,   zoneW:0.32, fightRate:1.10, fishBonus:1, biteSpeed:0.90, biteWindow:1000, tensionMul:0.95, priceMul:1.05, buffs:['Чуть шире зона', '+1 редкость', 'Окно +50 мс'], debuffs:[] },
+    { id:'spinning',name:'Спиннинг',     desc:'Для хищника.', price:300,  zoneW:0.34, fightRate:1.30, fishBonus:1, biteSpeed:0.85, biteWindow:900,  tensionMul:1.05, priceMul:1.05, buffs:['Быстрое вываживание', '+1 редкость', 'Поклёвка быстрее'], debuffs:['Чуть выше напряжение'] },
+    { id:'pro',     name:'Профи',        desc:'Снаряжение профессионала.', price:550,  zoneW:0.38, fightRate:1.45, fishBonus:2, biteSpeed:0.95, biteWindow:1000, tensionMul:0.90, priceMul:1.10, buffs:['Широкая зона', 'Быстрое вываживание', '+2 редкость', 'Окно +100 мс', '−10% напряжение', '+10% цена'], debuffs:[] },
+    { id:'spirit_rod',name:'Духовная',    desc:'Лёгкая и прочная.', price:800,   zoneW:0.39, fightRate:1.50, fishBonus:2, biteSpeed:0.85, biteWindow:1050, tensionMul:0.85, priceMul:1.15, buffs:['Широкая зона', '+2 редкость', '−15% напряжение', '+15% цена'], debuffs:[] },
+    { id:'golden',  name:'Золотая',      desc:'Роскошь. Рыба клюёт чаще.', price:1000, zoneW:0.40, fightRate:1.55, fishBonus:3, biteSpeed:0.75, biteWindow:1000, tensionMul:0.85, priceMul:1.20, buffs:['Широкая зона', 'Быстрое вываживание', '+3 редкость', 'Очень быстрая поклёвка', '−15% напряжение', '+20% цена'], debuffs:[] },
+    { id:'legend',  name:'Легендарная',  desc:'Максимум всего.', price:2000, zoneW:0.44, fightRate:1.75, fishBonus:4, biteSpeed:0.60, biteWindow:1100, tensionMul:0.75, priceMul:1.30, buffs:['Огромная зона', 'Очень быстрое вываживание', '+4 редкость', 'Мгновенная поклёвка', 'Окно +200 мс', '−25% напряжение', '+30% цена'], debuffs:[] },
+    { id:'titan',   name:'Титановая',    desc:'Неубиваемая.', price:4000, zoneW:0.46, fightRate:1.90, fishBonus:5, biteSpeed:0.55, biteWindow:1200, tensionMul:0.60, priceMul:1.40, buffs:['Огромная зона', 'Быстрое вываживание', '+5 редкость', 'Окно +300 мс', '−40% напряжение', '+40% цена'], debuffs:[] },
+    { id:'quantum', name:'Квантовая',    desc:'Ловит сама.', price:8000, zoneW:0.50, fightRate:2.20, fishBonus:6, biteSpeed:0.40, biteWindow:1500, tensionMul:0.40, priceMul:1.60, buffs:['Гигантская зона', 'Скорость x2', '+6 редкость', 'Мгновенно', '−60% напряжение', '+60% цена'], debuffs:[] },
+    { id:'god',     name:'Божья',        desc:'Абсолют.', price:15000,zoneW:0.60, fightRate:3.00, fishBonus:10,biteSpeed:0.10, biteWindow:3000, tensionMul:0.10, priceMul:2.50, buffs:['Зона 60%', 'Мгновенно', '+10 редкость', '−90% напряжение', 'x2.5 цена'], debuffs:[] },
+    { id:'multiplier', name:'Мультипликатор', desc:'x1000 к цене!', price:1000000000, zoneW:0.70, fightRate:5.00, fishBonus:20, biteSpeed:0.01, biteWindow:5000, tensionMul:0.01, priceMul:1000, buffs:['Зона 70%', 'Мгновенно', '+20 редкость', '−99% напряжение', 'x1000 ЦЕНА'], debuffs:[] },
+  ];
+
+  const TEMP_BUFFS = [
+    { id:'luck',      name:'🍀 Удача',         desc:'+5 к редкости',        duration:30, cost:5000,   icon:'🍀', apply:(b)=>{b.fishBonus+=5;} },
+    { id:'price',     name:'💎 Драгоценность', desc:'x3 к цене рыбы',       duration:20, cost:10000,  icon:'💎', apply:(b)=>{b.priceMul*=3;} },
+    { id:'fast',      name:'⚡ Скорость',      desc:'Поклёвка в 5 раз быстрее', duration:45, cost:3000, icon:'⚡', apply:(b)=>{b.biteSpeed*=0.2;} },
+    { id:'zone',      name:'🎯 Точность',      desc:'Зона +20%',            duration:40, cost:4000,   icon:'🎯', apply:(b)=>{b.zoneW=Math.min(0.9, b.zoneW+0.2);} },
+    { id:'power',     name:'💪 Сила',          desc:'Скорость вываживания x2', duration:30, cost:6000, icon:'💪', apply:(b)=>{b.fightRate*=2;} },
+    { id:'calm',      name:'🧘 Спокойствие',   desc:'Напряжение −50%',      duration:60, cost:2000,   icon:'🧘', apply:(b)=>{b.tensionMul*=0.5;} },
+    { id:'lucky2',    name:'🌟 Мега-Удача',    desc:'+15 к редкости',       duration:15, cost:25000,  icon:'🌟', apply:(b)=>{b.fishBonus+=15;} },
+    { id:'time',      name:'⏳ Время',         desc:'Окно подсечки +2 сек', duration:40, cost:7000,   icon:'⏳', apply:(b)=>{b.biteWindow+=2000;} },
+    { id:'golden',    name:'🪙 Золотая лихорадка', desc:'x10 к цене',       duration:10, cost:50000,  icon:'🪙', apply:(b)=>{b.priceMul*=10;} },
+    { id:'ultimate',  name:'👑 Абсолют',       desc:'Все характеристики',   duration:15, cost:200000, icon:'👑', apply:(b)=>{ b.fishBonus+=10; b.priceMul*=5; b.biteSpeed*=0.1; b.zoneW=Math.min(0.9, b.zoneW+0.15); b.fightRate*=3; b.tensionMul*=0.2; b.biteWindow+=1000; } },
+  ];
+
+  const ALL_FISH = [
+    { name:'Плотва',        color:'#b0c4de', rarity:1, weight:[0.1,0.5],   pricePerKg:15   }, { name:'Карась',        color:'#c9a227', rarity:1, weight:[0.2,0.8],   pricePerKg:12   },
+    { name:'Окунь',         color:'#2e8b57', rarity:1, weight:[0.3,1.2],   pricePerKg:18   }, { name:'Пескарь',       color:'#a0a080', rarity:1, weight:[0.05,0.2],  pricePerKg:10   },
+    { name:'Ерш',           color:'#7a6a4a', rarity:1, weight:[0.1,0.3],   pricePerKg:14   }, { name:'Линь',          color:'#6a7a3a', rarity:1, weight:[0.5,1.5],   pricePerKg:22   },
+    { name:'Красноперка',   color:'#d05040', rarity:1, weight:[0.2,0.6],   pricePerKg:20   }, { name:'Лещ',           color:'#b0a070', rarity:2, weight:[1,3],       pricePerKg:30   },
+    { name:'Щука',          color:'#3d6b35', rarity:2, weight:[1,5],       pricePerKg:40   }, { name:'Карп',          color:'#b5651d', rarity:2, weight:[1,6],       pricePerKg:45   },
+    { name:'Судак',         color:'#5a7a9a', rarity:2, weight:[0.8,4],     pricePerKg:50   }, { name:'Голавль',       color:'#8a7a4a', rarity:2, weight:[0.5,2],     pricePerKg:35   },
+    { name:'Язь',           color:'#6a6a4a', rarity:2, weight:[1,4],       pricePerKg:38   }, { name:'Толстолобик',   color:'#8a9ab0', rarity:3, weight:[5,15],      pricePerKg:70   },
+    { name:'Сом',           color:'#4a3728', rarity:3, weight:[3,15],      pricePerKg:85   }, { name:'Золотой карась',color:'#e0b030', rarity:3, weight:[0.8,2.5],   pricePerKg:100  },
+    { name:'Белый амур',    color:'#c0d0c0', rarity:3, weight:[4,12],      pricePerKg:90   }, { name:'Осетр',         color:'#4a5a3a', rarity:4, weight:[8,25],      pricePerKg:120  },
+    { name:'Золотая рыбка', color:'#ffb300', rarity:4, weight:[0.3,1],     pricePerKg:350  }, { name:'Царь-рыба',     color:'#ffd700', rarity:5, weight:[20,50],     pricePerKg:450  },
+    { name:'Форель',        color:'#d08060', rarity:2, weight:[0.5,3],     pricePerKg:60   }, { name:'Хариус',        color:'#5a7a5a', rarity:2, weight:[0.3,1.5],   pricePerKg:55   },
+    { name:'Таймень',       color:'#8a4a3a', rarity:3, weight:[5,20],      pricePerKg:100  }, { name:'Ленок',         color:'#7a6a5a', rarity:3, weight:[1,6],       pricePerKg:90   },
+    { name:'Сиг',           color:'#b0c0d0', rarity:2, weight:[0.5,2],     pricePerKg:65   }, { name:'Муксун',        color:'#a0b0a0', rarity:3, weight:[2,8],       pricePerKg:110  },
+    { name:'Нельма',        color:'#6a7a8a', rarity:4, weight:[5,18],      pricePerKg:150  }, { name:'Стерлядь',      color:'#8a8a6a', rarity:3, weight:[0.8,3],     pricePerKg:130  },
+    { name:'Русский осетр', color:'#5a6a4a', rarity:4, weight:[10,30],     pricePerKg:180  }, { name:'Речной дракон', color:'#40e0d0', rarity:5, weight:[15,40],     pricePerKg:600  },
+    { name:'Сельдь',        color:'#a0b0c0', rarity:1, weight:[0.2,0.6],   pricePerKg:25   }, { name:'Камбала',       color:'#8a7a5a', rarity:1, weight:[0.5,2],     pricePerKg:28   },
+    { name:'Треска',        color:'#a0a080', rarity:2, weight:[2,8],       pricePerKg:55   }, { name:'Скумбрия',      color:'#3a7a9a', rarity:1, weight:[0.3,1],     pricePerKg:30   },
+    { name:'Тунец',         color:'#2a5a8a', rarity:3, weight:[10,50],     pricePerKg:120  }, { name:'Морской окунь', color:'#d06040', rarity:2, weight:[1,5],       pricePerKg:70   },
+    { name:'Палтус',        color:'#6a6a5a', rarity:3, weight:[15,60],     pricePerKg:140  }, { name:'Рыба-меч',      color:'#4a5a8a', rarity:4, weight:[20,80],     pricePerKg:200  },
+    { name:'Марлин',        color:'#2a4a9a', rarity:4, weight:[30,100],    pricePerKg:220  }, { name:'Морской змей',  color:'#20a080', rarity:5, weight:[50,150],    pricePerKg:700  },
+    { name:'Анчоус',        color:'#b0c0d0', rarity:1, weight:[0.05,0.2],  pricePerKg:15   }, { name:'Сардина',       color:'#a0b0b0', rarity:1, weight:[0.1,0.3],   pricePerKg:18   },
+    { name:'Дорадо',        color:'#e0a040', rarity:2, weight:[2,8],       pricePerKg:80   }, { name:'Барракуда',     color:'#5a6a5a', rarity:2, weight:[3,10],      pricePerKg:95   },
+    { name:'Мурена',        color:'#4a5a3a', rarity:3, weight:[5,15],      pricePerKg:170  }, { name:'Акула-молот',   color:'#5a6a7a', rarity:4, weight:[50,150],    pricePerKg:250  },
+    { name:'Гигантский тунец',color:'#1a4a7a',rarity:4, weight:[80,250],   pricePerKg:280  }, { name:'Манта',         color:'#3a5a6a', rarity:4, weight:[100,300],   pricePerKg:300  },
+    { name:'Кит-рыба',      color:'#2a4a6a', rarity:5, weight:[200,600],   pricePerKg:800  }, { name:'Левиафан',      color:'#1a3a4a', rarity:5, weight:[400,900],   pricePerKg:1200 },
+    { name:'Удильщик',      color:'#4a2a4a', rarity:3, weight:[1,5],       pricePerKg:200  }, { name:'Рыба-капля',    color:'#c0a0a0', rarity:3, weight:[2,8],       pricePerKg:220  },
+    { name:'Гигантис',      color:'#8a3a3a', rarity:3, weight:[5,20],      pricePerKg:250  }, { name:'Адский вампир', color:'#8a1a2a', rarity:4, weight:[0.5,2],     pricePerKg:400  },
+    { name:'Абиссальный дракон',color:'#3a1a6a',rarity:4,weight:[10,40],   pricePerKg:500  }, { name:'Психоделическая',color:'#c040c0',rarity:4, weight:[1,4],       pricePerKg:450  },
+    { name:'Глубинный кит', color:'#1a1a4a', rarity:5, weight:[500,1500],  pricePerKg:1000 }, { name:'Кракен',        color:'#2a0a2a', rarity:5, weight:[800,2000],  pricePerKg:1500 },
+    { name:'Древний змей',  color:'#0a3a2a', rarity:5, weight:[1000,2500], pricePerKg:1800 }, { name:'Дух бездны',    color:'#e0e0ff', rarity:5, weight:[1500,3000], pricePerKg:3000 },
+    { name:'Ледяная рыба',  color:'#e0f0ff', rarity:1, weight:[0.5,2],     pricePerKg:50   }, { name:'Сайда',         color:'#6a8a9a', rarity:2, weight:[2,10],      pricePerKg:80   },
+    { name:'Зубатка',       color:'#8a7a6a', rarity:2, weight:[3,15],      pricePerKg:90   }, { name:'Налим',         color:'#4a5a3a', rarity:3, weight:[5,20],      pricePerKg:150  },
+    { name:'Гренландский кит',color:'#a0b0c0',rarity:4,weight:[100,400],   pricePerKg:500  }, { name:'Полярная акула',color:'#c0d0e0', rarity:4, weight:[50,200],    pricePerKg:450  },
+    { name:'Нарвал',        color:'#5a7a8a', rarity:4, weight:[30,120],    pricePerKg:500  }, { name:'Ледяной дракон',color:'#80e0ff', rarity:5, weight:[20,80],     pricePerKg:1500 },
+    { name:'Йормунганд',    color:'#3a6a7a', rarity:5, weight:[800,3000],  pricePerKg:2500 }, { name:'Титан льдов',   color:'#ffffff', rarity:5, weight:[1000,5000], pricePerKg:4000 },
+    { name:'Огненная рыба', color:'#ff6a00', rarity:2, weight:[1,5],       pricePerKg:150  }, { name:'Магмовый окунь',color:'#d04000', rarity:3, weight:[2,8],       pricePerKg:250  },
+    { name:'Лавовый угорь', color:'#ff2a00', rarity:3, weight:[5,25],      pricePerKg:300  }, { name:'Пепельный карп',color:'#5a4a4a', rarity:3, weight:[3,12],      pricePerKg:280  },
+    { name:'Феникс',        color:'#ffaa00', rarity:4, weight:[10,50],     pricePerKg:700  }, { name:'Саламандра',    color:'#ff4000', rarity:4, weight:[20,80],     pricePerKg:800  },
+    { name:'Ифрит',         color:'#ff1a1a', rarity:5, weight:[50,150],    pricePerKg:2000 }, { name:'Суртур',        color:'#ff0000', rarity:5, weight:[100,400],   pricePerKg:2500 },
+    { name:'Владыка магмы', color:'#8a0000', rarity:5, weight:[500,2000],  pricePerKg:4000 }, { name:'Абсолют',       color:'#ffffff', rarity:5, weight:[2000,8000], pricePerKg:10000},
+    { name:'Призрак',       color:'#c0c0ff', rarity:3, weight:[1,5],       pricePerKg:500  }, { name:'Тень',          color:'#2a2a4a', rarity:4, weight:[2,10],      pricePerKg:800  },
+    { name:'Пустотный',     color:'#000000', rarity:5, weight:[5,25],      pricePerKg:2000 }, { name:'Астральный',    color:'#a0a0ff', rarity:4, weight:[3,15],      pricePerKg:900  },
+    { name:'Некро',         color:'#4a0a0a', rarity:5, weight:[10,50],     pricePerKg:2500 }, { name:'Хаос',          color:'#8a0a8a', rarity:5, weight:[50,200],    pricePerKg:3500 },
+    { name:'Аннигилятор',   color:'#000000', rarity:5, weight:[100,500],   pricePerKg:5000 }, { name:'Сингулярность', color:'#1a1a2a', rarity:5, weight:[500,1500],  pricePerKg:8000 },
+    { name:'Войд',          color:'#000000', rarity:5, weight:[1000,3000], pricePerKg:12000}, { name:'Создатель',     color:'#ffffff', rarity:5, weight:[5000,10000],pricePerKg:20000},
+    { name:'Ангельская',    color:'#ffffff', rarity:4, weight:[5,20],      pricePerKg:1500 }, { name:'Серафим',       color:'#ffe0a0', rarity:5, weight:[10,40],     pricePerKg:3000 },
+    { name:'Херувим',       color:'#e0f0ff', rarity:5, weight:[20,80],     pricePerKg:4000 }, { name:'Архангел',      color:'#ffffff', rarity:5, weight:[50,200],    pricePerKg:6000 },
+    { name:'Гавриил',       color:'#fff0d0', rarity:5, weight:[100,400],   pricePerKg:9000 }, { name:'Михаил',        color:'#ffffff', rarity:5, weight:[300,1000],  pricePerKg:15000},
+    { name:'Бог',           color:'#ffffff', rarity:5, weight:[1000,5000], pricePerKg:25000}, { name:'Творец',        color:'#ffffff', rarity:5, weight:[5000,10000],pricePerKg:50000},
+    { name:'Абсолют небес', color:'#ffffff', rarity:5, weight:[10000,20000],pricePerKg:100000},{ name:'Вселенная',     color:'#ffffff', rarity:5, weight:[50000,100000],pricePerKg:500000},
+    { name:'Демон',         color:'#ff0000', rarity:4, weight:[10,50],     pricePerKg:2000 }, { name:'Суккуб',        color:'#ff00aa', rarity:5, weight:[20,80],     pricePerKg:4000 },
+    { name:'Инкуб',         color:'#aa00ff', rarity:5, weight:[50,200],    pricePerKg:6000 }, { name:'Архидемон',     color:'#ff0000', rarity:5, weight:[100,400],   pricePerKg:10000},
+    { name:'Люцифер',       color:'#ff1a1a', rarity:5, weight:[300,1000],  pricePerKg:20000}, { name:'Сатана',        color:'#ff0000', rarity:5, weight:[500,2000],  pricePerKg:35000},
+    { name:'Дьявол',        color:'#8a0000', rarity:5, weight:[1000,5000], pricePerKg:50000}, { name:'Апокалипсис',   color:'#ff0000', rarity:5, weight:[5000,10000],pricePerKg:100000},
+    { name:'Преисподняя',   color:'#8a0000', rarity:5, weight:[10000,20000],pricePerKg:200000},{ name:'Хаос ада',      color:'#000000', rarity:5, weight:[50000,100000],pricePerKg:500000},
+  ];
+
+  ALL_FISH.forEach(f => { state.stats[f.name] = { count: 0, maxWeight: 0 }; });
+
+  let mouseDown = false;
+  const keys = {};
+
+  cv.addEventListener('mousemove', e => {
+    const r = cv.getBoundingClientRect();
+    state.mouseX = (e.clientX - r.left) / (r.width / LOGIC_W);
+  });
+  cv.addEventListener('mouseleave', () => { state.mouseX = null; });
+  cv.addEventListener('mousedown', (e) => { if (e.button === 0) { mouseDown = true; action(); } });
+  cv.addEventListener('mouseup', () => { mouseDown = false; });
+  
+  cv.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    const touch = e.touches[0];
+    const r = cv.getBoundingClientRect();
+    state.mouseX = (touch.clientX - r.left) / (r.width / LOGIC_W);
+    mouseDown = true;
+    action();
+  }, {passive: false});
+  
+  cv.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    const touch = e.touches[0];
+    const r = cv.getBoundingClientRect();
+    state.mouseX = (touch.clientX - r.left) / (r.width / LOGIC_W);
+  }, {passive: false});
+  
+  cv.addEventListener('touchend', (e) => {
+    e.preventDefault();
+    mouseDown = false;
+    state.mouseX = null;
+  }, {passive: false});
+
+  window.addEventListener('keydown', e => {
+    keys[e.code] = true;
+    if (e.code === 'Space') { e.preventDefault(); action(); }
+    if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') e.preventDefault();
+  });
+  window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+  function action() {
+    if (currentUser === null) return;
+    if (settingsOpen) return;
+    if (state.autoFishEnabled) return;
+    if (state.mode === 'idle') castLine();
+    else if (state.mode === 'biting') hookFish();
+  }
+
+  function getEffectiveRod() {
+    const baseRod = { ...RODS[state.rodIndex] };
+    state.activeBuffs.forEach(ab => {
+      const def = TEMP_BUFFS.find(b => b.id === ab.id);
+      if (def && def.apply) def.apply(baseRod);
+    });
+    return baseRod;
+  }
+
+  let settingsOpen = false;
+  const settingsMenuEl = document.getElementById('settingsMenu');
+  document.getElementById('settingsBtn').addEventListener('click', openSettings);
+  document.getElementById('closeSettings').addEventListener('click', closeSettings);
+
+  function openSettings() {
+    if (!currentUser) return;
+    settingsOpen = true;
+    settingsMenuEl.classList.add('show');
+    renderAllCards();
+  }
+  function closeSettings() {
+    settingsOpen = false;
+    settingsMenuEl.classList.remove('show');
+    if (state.mode === 'idle') resetToIdle();
+  }
+
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById(btn.dataset.tab).classList.add('active');
+    });
+  });
+
+  document.getElementById('fsBtn').addEventListener('click', () => {
+    const game = document.getElementById('game');
+    if (!document.fullscreenElement) {
+      if (game.requestFullscreen) game.requestFullscreen();
+      else if (game.mozRequestFullScreen) game.mozRequestFullScreen();
+      else if (game.webkitRequestFullscreen) game.webkitRequestFullscreen();
+      else if (game.msRequestFullscreen) game.msRequestFullscreen();
+    } else {
+      if (document.exitFullscreen) document.exitFullscreen();
+      else if (document.mozCancelFullScreen) document.mozCancelFullScreen();
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      else if (document.msExitFullscreen) document.msExitFullscreen();
+    }
+    setTimeout(resizeCanvas, 200);
+  });
+
+  function renderAllCards() {
+    renderUpgrades();
+    renderLocs();
+    renderRods();
+    renderBuffs();
+    renderSpecies();
+  }
+
+  function renderUpgrades() {
+    const upgCards = document.getElementById('upgradeCards');
+    upgCards.innerHTML = '';
+    const autoDiv = document.createElement('div');
+    autoDiv.className = 'card' + (state.autoFishUnlocked ? ' active' : '');
+    autoDiv.innerHTML = `
+      <div class="title">${t('autoFish')}</div>
+      <div class="desc">${t('autoFishDesc')}</div>
+      ${state.autoFishUnlocked 
+        ? (state.autoFishEnabled ? `<div class="sel" style="color:#50dc78">${t('included')}</div>` : `<div class="sel" style="color:#7fd6ff">${t('excluded')}</div>`)
+        : '<div class="price">100 000 000 💰</div>'}
+    `;
+    autoDiv.onclick = () => {
+      if (!state.autoFishUnlocked) {
+        if (state.coins >= 100000000) {
+          state.coins -= 100000000;
+          state.autoFishUnlocked = true;
+          state.autoFishEnabled = true;
+          updateHUD();
+          renderUpgrades();
+        }
+      } else {
+        state.autoFishEnabled = !state.autoFishEnabled;
+        renderUpgrades();
+        if (state.autoFishEnabled) resetToIdle();
+      }
+    };
+    upgCards.appendChild(autoDiv);
+  }
+
+  function renderLocs() {
+    const locCards = document.getElementById('locCards');
+    locCards.innerHTML = '';
+    LOCATIONS.forEach((loc, i) => {
+      const unlocked = state.unlockedLocs.includes(i);
+      const active = state.locIndex === i;
+      const div = document.createElement('div');
+      div.className = 'card' + (active ? ' active' : '') + (unlocked ? '' : ' locked');
+      div.innerHTML = `
+        <div class="title">${loc.name}</div>
+        <div class="desc">${loc.desc}</div>
+        ${unlocked ? (active ? '<div class="sel">✔</div>' : `<div class="sel" style="color:#7fd6ff">${t('select')}</div>`)
+                   : `<div class="price">${loc.price} 💰</div>`}
+      `;
+      div.onclick = () => {
+        if (unlocked) { state.locIndex = i; renderLocs(); }
+        else if (state.coins >= loc.price) {
+          state.coins -= loc.price;
+          state.unlockedLocs.push(i);
+          state.locIndex = i;
+          updateHUD();
+          renderLocs();
+        }
+      };
+      locCards.appendChild(div);
+    });
+  }
+
+  function renderRods() {
+    const rodCards = document.getElementById('rodCards');
+    rodCards.innerHTML = '';
+    RODS.forEach((rod, i) => {
+      const unlocked = state.unlockedRods.includes(i);
+      const active = state.rodIndex === i;
+      const div = document.createElement('div');
+      div.className = 'card' + (active ? ' active' : '') + (unlocked ? '' : ' locked');
+      const buffs = rod.buffs.map(b => `<div class="buff">+ ${b}</div>`).join('');
+      const debuffs = rod.debuffs.map(d => `<div class="debuff">− ${d}</div>`).join('');
+      div.innerHTML = `
+        <div class="title">${rod.name}</div>
+        <div class="desc">${rod.desc}</div>
+        ${buffs}${debuffs}
+        ${unlocked ? (active ? '<div class="sel">✔</div>' : `<div class="sel" style="color:#7fd6ff">${t('select')}</div>`)
+                   : `<div class="price">${rod.price} 💰</div>`}
+      `;
+      div.onclick = () => {
+        if (unlocked) { state.rodIndex = i; renderRods(); }
+        else if (state.coins >= rod.price) {
+          state.coins -= rod.price;
+          state.unlockedRods.push(i);
+          state.rodIndex = i;
+          updateHUD();
+          renderRods();
+        }
+      };
+      rodCards.appendChild(div);
+    });
+  }
+
+  function renderBuffs() {
+    const container = document.getElementById('buffCards');
+    container.innerHTML = '';
+    TEMP_BUFFS.forEach(buff => {
+      const div = document.createElement('div');
+      div.className = 'card';
+      div.innerHTML = `
+        <div class="title">${buff.name}</div>
+        <div class="desc">${buff.desc}</div>
+        <div class="desc" style="color:#7fd6ff">⏱ ${buff.duration} сек</div>
+        <div class="price">${buff.cost} 💰</div>
+      `;
+      div.onclick = () => {
+        if (state.coins >= buff.cost) {
+          state.coins -= buff.cost;
+          updateHUD();
+          const existing = state.activeBuffs.find(b => b.id === buff.id);
+          if (existing) {
+            existing.timeLeft += buff.duration;
+          } else {
+            state.activeBuffs.push({ id: buff.id, name: buff.name, icon: buff.icon, timeLeft: buff.duration });
+          }
+          renderActiveBuffs();
+        }
+      };
+      container.appendChild(div);
+    });
+  }
+
+  function renderSpecies() {
+    const list = document.getElementById('speciesList');
+    list.innerHTML = '';
+    ALL_FISH.forEach(f => {
+      const stat = state.stats[f.name];
+      const div = document.createElement('div');
+      div.className = 'species-row' + (stat.count === 0 ? ' uncaught' : '');
+      div.innerHTML = `
+        <div class="species-name">${f.name}</div>
+        <div class="species-count">${t('caughtCount')}: ${stat.count}</div>
+        <div class="species-weight">${t('record')}: ${stat.maxWeight > 0 ? stat.maxWeight.toFixed(2) + ' kg' : '—'}</div>
+      `;
+      list.appendChild(div);
+    });
+  }
+
+  function renderActiveBuffs() {
+    const container = document.getElementById('activeBuffs');
+    container.innerHTML = '';
+    state.activeBuffs.forEach(b => {
+      const div = document.createElement('div');
+      div.className = 'buff-indicator';
+      div.innerHTML = `<span>${b.icon} ${b.name}</span> <span style="color:#ffd54f">${Math.ceil(b.timeLeft)}s</span>`;
+      container.appendChild(div);
+    });
+  }
+
+  function updateHUD() {
+    document.getElementById('coins').textContent = state.coins;
+    document.getElementById('total').textContent = state.total;
+  }
+
+  function castLine() {
+    state.mode = 'casting';
+    state.timer = 0;
+    state.bobber.x = 250 + Math.random() * (W - 500);
+    state.bobber.targetY = state.waterline + 40 + Math.random() * 250;
+    state.bobber.y = 90;
+    state.fish = null;
+    setHint(t('cast'));
+  }
+
+  function startWaiting() {
+    state.mode = 'waiting';
+    const loc = LOCATIONS[state.locIndex];
+    const rod = getEffectiveRod();
+    state.timer = (800 + Math.random() * 3500) * loc.biteSpeed * rod.biteSpeed;
+    state.fish = pickFish();
+    setHint(t('wait'));
+    addRipple(state.bobber.x, state.bobber.y);
+  }
+
+  function pickFish() {
+    const loc = LOCATIONS[state.locIndex];
+    const rod = getEffectiveRod();
+    const bonus = loc.fishBonus + rod.fishBonus;
+    const available = ALL_FISH.slice(0, loc.fishCount);
+    const pool = [];
+    available.forEach(f => {
+      const cnt = Math.max(1, (7 - f.rarity) + bonus);
+      for (let i = 0; i < cnt; i++) pool.push(f);
+    });
+    const f = pool[Math.floor(Math.random() * pool.length)];
+    const w = f.weight[0] + Math.random() * (f.weight[1] - f.weight[0]);
+    return { ...f, weight: +w.toFixed(2) };
+  }
+
+  function startBiting() {
+    const rod = getEffectiveRod();
+    state.mode = 'biting';
+    state.biteWindow = rod.biteWindow;
+    setHint(t('biting'));
+    state.shake = 6;
+    addRipple(state.bobber.x, state.bobber.y, 1.4);
+  }
+
+  function hookFish() {
+    const rod = getEffectiveRod();
+    state.mode = 'reeling';
+    state.fight = 0.35;
+    state.tension = 0;
+    state.reel.pos = 0.5;
+    state.reel.zone = 0.5 - rod.zoneW / 2;
+    state.reel.zoneW = rod.zoneW;
+    state.reel.phase = 0;
+    setHint(t('pull'));
+  }
+
+  function failCatch(reasonKey) {
+    state.mode = 'result';
+    state.resultText = t(reasonKey);
+    state.resultColor = '#ff6b6b';
+    state.resultTimer = 1600;
+    state.fish = null;
+    setHint('');
+  }
+
+  function catchFish() {
+    const rod = getEffectiveRod();
+    const f = state.fish;
+    const finalPrice = Math.round(f.pricePerKg * f.weight * rod.priceMul);
+    
+    state.stats[f.name].count += 1;
+    if (f.weight > state.stats[f.name].maxWeight) state.stats[f.name].maxWeight = f.weight;
+
+    state.mode = 'result';
+    state.resultText = t('catch').replace('{name}', f.name).replace('{weight}', f.weight).replace('{price}', finalPrice);
+    state.resultColor = f.rarity >= 4 ? '#ffd54f' : f.rarity === 3 ? '#c0a0ff' : '#8affb0';
+    state.resultTimer = 2000;
+    state.coins += finalPrice;
+    state.total += 1;
+    updateHUD();
+    showCatchLog(t('caught').replace('{name}', f.name).replace('{weight}', f.weight));
+    for (let i = 0; i < 20; i++) addParticle(state.bobber.x, state.bobber.y, f.color);
+  }
+
+  function addRipple(x, y, s = 1) { state.ripples.push({ x, y, r: 4, a: 0.8, max: 40 * s }); }
+  function addParticle(x, y, color) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = 1 + Math.random() * 3;
+    state.particles.push({ x, y, vx: Math.cos(a)*sp, vy: Math.sin(a)*sp - 1, life: 1, color });
+  }
+
+  const hintEl = document.getElementById('hint');
+  const logEl = document.getElementById('catchLog');
+  let logTimer = 0;
+  function setHint(txt) {
+    if (!txt) { hintEl.style.opacity = 0; return; }
+    hintEl.style.opacity = 1;
+    hintEl.innerHTML = txt;
+  }
+  function showCatchLog(txt) { logEl.textContent = txt; logEl.style.opacity = 1; logTimer = 2.5; }
+
+  let autoFishTimer = 0;
+
+  function update(dt) {
+    const dts = dt / 16.67;
+
+    let buffsChanged = false;
+    for (let i = state.activeBuffs.length - 1; i >= 0; i--) {
+      state.activeBuffs[i].timeLeft -= dt / 1000;
+      if (state.activeBuffs[i].timeLeft <= 0) {
+        state.activeBuffs.splice(i, 1);
+        buffsChanged = true;
+      }
+    }
+    if (buffsChanged) renderActiveBuffs();
+
+    for (let i = state.ripples.length - 1; i >= 0; i--) {
+      const r = state.ripples[i];
+      r.r += 0.6 * dts; r.a -= 0.012 * dts;
+      if (r.a <= 0) state.ripples.splice(i, 1);
+    }
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const p = state.particles[i];
+      p.x += p.vx * dts; p.y += p.vy * dts; p.vy += 0.15 * dts;
+      p.life -= 0.02 * dts;
+      if (p.life <= 0) state.particles.splice(i, 1);
+    }
+    if (state.shake > 0) state.shake *= 0.9;
+    if (logTimer > 0) { logTimer -= dt / 1000; if (logTimer <= 0) logEl.style.opacity = 0; }
+
+    if (settingsOpen || currentUser === null) return;
+
+    if (state.autoFishEnabled && state.mode === 'idle') {
+      autoFishTimer -= dt;
+      if (autoFishTimer <= 0) {
+        autoFishTimer = 600;
+        state.fish = pickFish();
+        catchFish();
+        resetToIdle();
+      }
+    }
+
+    if (state.mode === 'casting') {
+      state.timer += dt;
+      const t = Math.min(state.timer / 450, 1);
+      state.bobber.y = 90 + (state.bobber.targetY - 90) * (1 - Math.pow(1 - t, 3));
+      if (t >= 1) { addRipple(state.bobber.x, state.bobber.y, 1.2); startWaiting(); }
+    }
+    else if (state.mode === 'waiting') {
+      state.timer -= dt;
+      if (Math.random() < 0.02) addRipple(state.bobber.x, state.bobber.y, 0.5);
+      if (state.timer <= 0) startBiting();
+    }
+    else if (state.mode === 'biting') {
+      state.biteWindow -= dt;
+      state.bobber.y = state.bobber.targetY + Math.sin(performance.now() / 40) * 4;
+      if (Math.random() < 0.3) addRipple(state.bobber.x, state.bobber.y + 4, 0.7);
+      if (state.biteWindow <= 0) { failCatch('lost'); state.bobber.y = state.bobber.targetY; }
+    }
+    else if (state.mode === 'reeling') {
+      updateReeling(dt, dts);
+    }
+
+    if (state.mode === 'result') {
+      state.resultTimer -= dt;
+      if (state.resultTimer <= 0) resetToIdle();
+    }
+  }
+
+  function updateReeling(dt, dts) {
+    const r = state.reel;
+    const rod = getEffectiveRod();
+    r.phase += dt / 1000;
+
+    const speed = 0.05 + state.fish.rarity * 0.018;
+    r.pos = 0.5
+      + Math.sin(r.phase * 0.8) * 0.28 * speed * 6
+      + Math.sin(r.phase * 0.3 + 1) * 0.1 * speed * 4;
+    r.pos = Math.max(0.05, Math.min(0.95, r.pos));
+
+    if (state.mouseX != null) r.zone = state.mouseX / W - r.zoneW / 2;
+    if (keys.ArrowLeft)  r.zone -= 0.008 * dts;
+    if (keys.ArrowRight) r.zone += 0.008 * dts;
+    r.zone = Math.max(0, Math.min(1 - r.zoneW, r.zone));
+
+    const inZone = r.pos >= r.zone && r.pos <= r.zone + r.zoneW;
+    if (inZone) {
+      state.fight += 0.008 * rod.fightRate * dts;
+      state.tension = Math.max(0, state.tension - 0.02 * dts);
+    } else {
+      state.fight -= 0.001 * dts;
+      state.tension = Math.min(1, state.tension + 0.005 * rod.tensionMul * dts);
+    }
+
+    const dCenter = Math.abs((r.zone + r.zoneW / 2) - r.pos);
+    if (dCenter < r.zoneW * 0.25) state.fight += 0.004 * rod.fightRate * dts;
+
+    state.fight = Math.max(0, Math.min(1, state.fight));
+
+    if (state.tension >= 1) { failCatch('snap'); return; }
+    if (state.fight >= 1)   { catchFish(); return; }
+    if (state.fight <= 0)   { failCatch('escape'); return; }
+  }
+
+  function resetToIdle() {
+    state.mode = 'idle';
+    state.fish = null;
+    state.fight = 0;
+    state.tension = 0;
+    state.bobber.x = W / 2;
+    state.bobber.y = state.waterline - 30;
+    if (state.autoFishEnabled) {
+      setHint(t('autoOn'));
+    } else {
+      setHint(t('hint'));
+    }
+  }
+
+  function draw(t) {
+    ctx.clearRect(0, 0, W, H);
+    ctx.save();
+    if (state.shake > 0.3)
+      ctx.translate((Math.random()-0.5)*state.shake, (Math.random()-0.5)*state.shake);
+    drawSky();
+    drawWater(t);
+    drawRipples();
+    drawLineAndBobber();
+    drawRod();
+    if (state.mode === 'reeling') drawReelUI();
+    drawParticles();
+    drawMessages();
+    drawVignette();
+    ctx.restore();
+  }
+
+  function drawSky() {
+    const loc = LOCATIONS[state.locIndex];
+    const g = ctx.createLinearGradient(0, 0, 0, state.waterline + 40);
+    g.addColorStop(0, loc.skyTop);
+    g.addColorStop(0.5, loc.skyMid);
+    g.addColorStop(1, loc.skyBot);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, state.waterline + 40);
+
+    ctx.save();
+    ctx.globalAlpha = loc.id === 'abyss' ? 0.25 : 0.5;
+    const sunG = ctx.createRadialGradient(720, 70, 5, 720, 70, 120);
+    sunG.addColorStop(0, loc.id === 'abyss' ? '#c0a0ff' : '#fff3c4');
+    sunG.addColorStop(1, 'rgba(255,243,196,0)');
+    ctx.fillStyle = sunG;
+    ctx.beginPath(); ctx.arc(720, 70, 120, 0, Math.PI*2); ctx.fill();
+    ctx.restore();
+
+    ctx.fillStyle = 'rgba(10,25,40,0.8)';
+    if (loc.terrain === 'mountains') {
+      ctx.beginPath();
+      ctx.moveTo(0, state.waterline);
+      ctx.lineTo(120, 60); ctx.lineTo(260, state.waterline);
+      ctx.lineTo(420, 40); ctx.lineTo(600, state.waterline);
+      ctx.lineTo(760, 70); ctx.lineTo(900, state.waterline);
+      ctx.closePath(); ctx.fill();
+    } else if (loc.terrain === 'reeds') {
+      ctx.beginPath();
+      ctx.moveTo(0, state.waterline);
+      ctx.lineTo(80, state.waterline - 40);
+      ctx.lineTo(180, state.waterline - 20);
+      ctx.lineTo(260, state.waterline - 50);
+      ctx.lineTo(340, state.waterline - 25);
+      ctx.lineTo(420, state.waterline - 55);
+      ctx.lineTo(500, state.waterline - 30);
+      ctx.lineTo(600, state.waterline - 45);
+      ctx.lineTo(720, state.waterline - 25);
+      ctx.lineTo(900, state.waterline);
+      ctx.closePath(); ctx.fill();
+    } else if (loc.terrain === 'flat') {
+      ctx.fillRect(0, state.waterline - 6, W, 6);
+    } else if (loc.terrain === 'spires') {
+      ctx.beginPath();
+      ctx.moveTo(0, state.waterline);
+      for (let x = 0; x <= W; x += 60) {
+        const h = 20 + Math.sin(x * 0.013) * 40 + Math.random() * 5;
+        ctx.lineTo(x + 30, state.waterline - h);
+        ctx.lineTo(x + 60, state.waterline);
+      }
+      ctx.closePath(); ctx.fill();
+    }
+  }
+
+  function drawWater(t) {
+    const loc = LOCATIONS[state.locIndex];
+    const wl = state.waterline;
+    const g = ctx.createLinearGradient(0, wl, 0, H);
+    g.addColorStop(0, loc.waterTop);
+    g.addColorStop(0.4, loc.waterMid);
+    g.addColorStop(1, loc.waterBot);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, wl, W, H - wl);
+
+    ctx.save();
+    ctx.globalAlpha = 0.18;
+    ctx.strokeStyle = '#bfe9ff';
+    ctx.lineWidth = 1.5;
+    for (let y = wl + 10; y < H; y += 26) {
+      ctx.beginPath();
+      for (let x = 0; x <= W; x += 12) {
+        const yy = y + Math.sin((x + t * 0.05 + y) * 0.03) * 3;
+        x === 0 ? ctx.moveTo(x, yy) : ctx.lineTo(x, yy);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, wl); ctx.lineTo(W, wl); ctx.stroke();
+  }
+
+  function drawRipples() {
+    ctx.save();
+    for (const r of state.ripples) {
+      ctx.globalAlpha = Math.max(0, r.a) * 0.7;
+      ctx.strokeStyle = '#cfeeff';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(r.x, r.y, r.r, r.r * 0.4, 0, 0, Math.PI*2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawLineAndBobber() {
+    if (state.mode === 'idle') return;
+    const tipX = 640, tipY = 110;
+    const bx = state.bobber.x, by = state.bobber.y;
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(230,245,255,0.7)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(tipX, tipY);
+    ctx.quadraticCurveTo((tipX + bx) / 2, (tipY + by) / 2 + 30, bx, by);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    const bobY = (state.mode === 'waiting' || state.mode === 'biting')
+      ? by + Math.sin(performance.now() / 400) * 2 : by;
+    ctx.fillStyle = '#e74c3c';
+    ctx.beginPath(); ctx.arc(bx, bobY - 6, 6, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#f5f5f5';
+    ctx.beginPath(); ctx.arc(bx, bobY - 6, 4, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = '#e74c3c';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(bx, bobY - 12); ctx.lineTo(bx, bobY - 20); ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawRod() {
+    const rod = RODS[state.rodIndex];
+    const colors = {
+      bamboo:['#5c3a1e','#8a5a2b'], wooden:['#4a3a1e','#7a5a2b'], fiber:['#4a5a3a','#7a9a6a'], carbon:['#222','#555'],
+      spinning:['#1a3a6a','#3a7ad0'], pro:['#3a1a6a','#7a4ad0'], golden:['#8a6a1a','#e0b030'], legend:['#5a1a1a','#d04040'],
+      titan:['#888','#ccc'], quantum:['#0a5a5a','#40d0d0'], god:['#ffffff','#ffd700'], multiplier:['#ff00ff','#ffffff'],
+      echo_rod:['#6a8a6a','#a0d0a0'], spirit_rod:['#a0a0ff','#d0d0ff']
+    };
+    const [base, wrap] = colors[rod.id] || colors.bamboo;
+
+    ctx.save();
+    ctx.strokeStyle = base;
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(860, 420);
+    ctx.quadraticCurveTo(760, 240, 640, 110);
+    ctx.stroke();
+    ctx.strokeStyle = wrap;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(860, 420);
+    ctx.quadraticCurveTo(760, 240, 640, 110);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.fillStyle = '#333';
+    ctx.beginPath(); ctx.arc(830, 370, 14, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#666';
+    ctx.beginPath(); ctx.arc(830, 370, 6, 0, Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawReelUI() {
+    const boxW = 460, boxH = 90;
+    const bx = (W - boxW) / 2, by = H - boxH - 60;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    roundRect(bx - 10, by - 10, boxW + 20, boxH + 20, 14); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+    ctx.lineWidth = 1;
+    roundRect(bx - 10, by - 10, boxW + 20, boxH + 20, 14); ctx.stroke();
+
+    const barX = bx, barY = by + 10, barW = boxW, barH = 26;
+    ctx.fillStyle = '#0d2b45';
+    roundRect(barX, barY, barW, barH, 13); ctx.fill();
+
+    ctx.fillStyle = 'rgba(80,220,120,0.35)';
+    roundRect(barX + state.reel.zone * barW, barY,
+              state.reel.zoneW * barW, barH, 6); ctx.fill();
+    ctx.strokeStyle = '#50dc78';
+    ctx.lineWidth = 2;
+    roundRect(barX + state.reel.zone * barW, barY,
+              state.reel.zoneW * barW, barH, 6); ctx.stroke();
+
+    ctx.font = '22px serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('🐟', barX + state.reel.pos * barW, barY + 21);
+
+    const tx = bx, ty = by + 48, tw = boxW, th = 14;
+    ctx.fillStyle = '#222';
+    roundRect(tx, ty, tw, th, 7); ctx.fill();
+    const tg = ctx.createLinearGradient(tx, 0, tx + tw, 0);
+    tg.addColorStop(0, '#4caf50');
+    tg.addColorStop(0.6, '#ffc107');
+    tg.addColorStop(1, '#f44336');
+    ctx.fillStyle = tg;
+    roundRect(tx, ty, Math.max(2, tw * state.tension), th, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+    ctx.lineWidth = 1;
+    roundRect(tx, ty, tw, th, 7); ctx.stroke();
+
+    const px = bx, py = by + 70, pw = boxW, ph = 10;
+    ctx.fillStyle = '#0d2b45';
+    roundRect(px, py, pw, ph, 5); ctx.fill();
+    ctx.fillStyle = '#7fd6ff';
+    roundRect(px, py, Math.max(0, pw * state.fight), ph, 5); ctx.fill();
+
+    ctx.fillStyle = '#cfe9ff';
+    ctx.font = '11px Segoe UI, Arial';
+    ctx.textAlign = 'left';
+    ctx.fillText(t('tension'), bx, by + 45);
+    ctx.textAlign = 'right';
+    ctx.fillText(t('reeling') + ': ' + Math.round(state.fight * 100) + '%', bx + boxW, by + 45);
+    ctx.restore();
+  }
+
+  function drawParticles() {
+    ctx.save();
+    for (const p of state.particles) {
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 3 * p.life, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawMessages() {
+    if (state.mode === 'result') {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 26px Segoe UI, Arial';
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.fillText(state.resultText, W/2 + 2, 222);
+      ctx.fillStyle = state.resultColor;
+      ctx.fillText(state.resultText, W/2, 220);
+      ctx.restore();
+    }
+    if (state.mode === 'biting') {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 30px Segoe UI, Arial';
+      const p = 1 + Math.sin(performance.now() / 100) * 0.08;
+      ctx.translate(W/2, 100);
+      ctx.scale(p, p);
+      ctx.fillStyle = '#ff5252';
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 3;
+      ctx.strokeText(t('biting'), 0, 0);
+      ctx.fillText(t('biting'), 0, 0);
+      ctx.restore();
+    }
+  }
+
+  function drawVignette() {
+    const g = ctx.createRadialGradient(W/2, H/2, H*0.3, W/2, H/2, H*0.85);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(1, 'rgba(0,0,0,0.45)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min(50, now - last);
+    last = now;
+    update(dt);
+    draw(now);
+    requestAnimationFrame(loop);
+  }
+
+  // Запуск
+  applyTranslations();
+  resetToIdle();
+  updateHUD();
+  resizeCanvas();
+  requestAnimationFrame(loop);
+  
+  authMenuEl.classList.add('show');
+  
+  window.addEventListener('beforeunload', saveState);
+})();
+</script>
+</body>
+</html>
